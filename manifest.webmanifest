@@ -1,0 +1,23 @@
+{
+  "name": "Mortgage Simulator",
+  "short_name": "Mortgage",
+  "description": "Portuguese home-loan (crédito habitação) simulator: payment, TAEG, IMT and Imposto do Selo, rate scenarios, amortization table, early repayment and bank offers.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f6f1",
+  "theme_color": "#4d7c0f",
+  "categories": ["finance", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Amortization table", "url": "./#table", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Compare offers", "url": "./#compare", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

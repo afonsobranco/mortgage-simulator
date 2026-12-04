@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mortgage Simulator</title>
+  <meta name="description" content="Portuguese home-loan (crédito habitação) simulator: monthly payment with Euribor plus spread, TAEG, IMT and Imposto do Selo, rate scenarios, amortization table, early repayment and bank offers side by side.">
+  <meta name="theme-color" content="#f5f6f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10120d" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Mortgage">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script>
+    // Apply the saved theme before first paint (key prefixed: the origin is shared with other tools).
+    try { var t = localStorage.getItem('mortgage-simulator-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f1; --surface: #ffffff; --surface-2: #eff1e9; --border: #e1e4d8; --border-strong: #c9cdbd;
+      --text: #1a1d16; --muted: #555a4d; --faint: #7f8574;
+      --accent: #4d7c0f; --accent-strong: #3f6212; --accent-ink: #ffffff; --accent-soft: rgba(77, 124, 15, 0.11);
+      --line: #4d7c0f; --area: #64748b; --area-soft: rgba(100, 116, 139, 0.16); --alt: #b45309;
+      --ok: #15803d; --ok-soft: rgba(22, 163, 74, 0.11); --warn: #b45309; --warn-soft: rgba(217, 119, 6, 0.12); --danger: #b91c1c; --danger-soft: rgba(220, 38, 38, 0.09);
+      --shadow: 0 1px 2px rgba(26, 29, 22, 0.05), 0 1px 3px rgba(26, 29, 22, 0.06);
+      --shadow-lg: 0 14px 40px rgba(26, 29, 22, 0.2);
+      --radius: 16px;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --tabbar-h: 64px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #10120d; --surface: #181b14; --surface-2: #21251b; --border: #2d3226; --border-strong: #41473a;
+        --text: #e9ece2; --muted: #a8ae9c; --faint: #7a8070;
+        --accent: #84cc16; --accent-strong: #a3e635; --accent-ink: #142004; --accent-soft: rgba(132, 204, 22, 0.13);
+        --line: #a3e635; --area: #94a3b8; --area-soft: rgba(148, 163, 184, 0.17); --alt: #fbbf24;
+        --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.12); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.12); --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.12);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.6);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #10120d; --surface: #181b14; --surface-2: #21251b; --border: #2d3226; --border-strong: #41473a;
+      --text: #e9ece2; --muted: #a8ae9c; --faint: #7a8070;
+      --accent: #84cc16; --accent-strong: #a3e635; --accent-ink: #142004; --accent-soft: rgba(132, 204, 22, 0.13);
+      --line: #a3e635; --area: #94a3b8; --area-soft: rgba(148, 163, 184, 0.17); --alt: #fbbf24;
+      --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.12); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.12); --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.12);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.6);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans);
+      font-variant-numeric: tabular-nums; min-height: 100vh; min-height: 100dvh; overflow-x: hidden;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .5; }
+    a { color: var(--accent-strong); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    body:has(dialog[open]) { overflow: hidden; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pt { color: var(--faint); font-weight: 500; font-style: normal; }
+
+    .wrap {
+      max-width: 1120px; margin: 0 auto;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(var(--tabbar-h) + 84px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    /* Header */
+    header.top { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; min-height: 44px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+    .brand h1 { font-size: 19px; line-height: 1.2; margin: 0; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand > div { min-width: 0; }
+    .icon-btn {
+      display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; flex: none;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted); box-shadow: var(--shadow);
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .hub-link { text-decoration: none; }
+    .hub-link span { display: none; }
+
+    .top-tabs { display: none; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+    .top-tabs button { border: 0; background: transparent; padding: 7px 13px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
+    .top-tabs button[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+    /* Bottom tab bar (phone) */
+    .tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+      padding: 6px max(4px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+      background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+    }
+    .tabbar button {
+      border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0;
+      min-height: 52px; justify-content: center; color: var(--faint); font-size: 11px; font-weight: 600; border-radius: 12px; white-space: nowrap;
+    }
+    .tabbar button[aria-current="page"] { color: var(--accent-strong); }
+    .tabbar button svg.i { width: 23px; height: 23px; }
+
+    /* Cards and layout */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+    .card-pad { padding: 16px; }
+    .stack > * + * { margin-top: 14px; }
+    .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; min-height: 28px; flex-wrap: wrap; }
+    .card-h h2 { font-size: 16px; margin: 0; letter-spacing: -0.005em; }
+    .card-h .aside { color: var(--muted); font-size: 13px; }
+    .hint { color: var(--muted); font-size: 13.5px; }
+    .hint.small { font-size: 12.5px; color: var(--faint); }
+    p.hint { margin: 0 0 12px; }
+    .grid2 { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+
+    /* Segmented control */
+    .seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); max-width: 100%; }
+    .seg.full { display: flex; width: 100%; }
+    .seg button { border: 0; background: transparent; min-height: 40px; padding: 0 10px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); flex: 1; line-height: 1.15; min-width: 0; }
+    .seg button small { display: block; font-size: 11.5px; font-weight: 500; color: var(--faint); }
+    .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    .seg.tall button { min-height: 50px; padding: 4px 6px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 15px; border-radius: 12px;
+      border: 1px solid var(--border-strong); background: var(--surface); font-weight: 600; font-size: 15px; white-space: nowrap; text-decoration: none; color: var(--text);
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .btn.primary:hover { filter: brightness(1.07); background: var(--accent); }
+    .btn.danger { color: var(--danger); }
+    .btn.danger:hover { background: var(--danger-soft); }
+    .btn.small { min-height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+    .btn.ghost { border-color: transparent; background: transparent; }
+    .btn svg.i { width: 18px; height: 18px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn-row.grow > .btn { flex: 1 1 130px; }
+
+    /* Fields */
+    .field {
+      width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--surface); outline: none; min-width: 0; font-size: 16px;
+    }
+    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field::placeholder { color: var(--faint); }
+    select.field { appearance: none; -webkit-appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237f8574' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+    input[type="date"].field, input[type="month"].field { display: block; -webkit-appearance: none; appearance: none; line-height: 44px; }
+    .label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .label .opt { font-weight: 500; color: var(--faint); }
+    .fgroup + .fgroup { margin-top: 14px; }
+    .frow { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+    .frow + .frow, .frow + .fgroup, .fgroup + .frow { margin-top: 14px; }
+    .frow > .fgroup + .fgroup { margin-top: 0; }
+    .unit-wrap { position: relative; }
+    .unit-wrap .field { padding-right: 46px; }
+    .unit-wrap .u { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 13px; font-weight: 600; pointer-events: none; }
+    .unit-wrap.wide .field { padding-right: 76px; }
+    .fhint { color: var(--faint); font-size: 12.5px; margin-top: 5px; }
+    .field[aria-invalid="true"] { border-color: var(--danger); }
+    .switch { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+    .switch input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 99px; background: var(--border-strong); position: relative; flex: none; margin: 0; transition: background .15s; cursor: pointer; }
+    .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+    .switch input:checked { background: var(--accent); }
+    .switch input:checked::after { transform: translateX(20px); }
+    .switch .txt { display: flex; flex-direction: column; font-weight: 600; font-size: 15px; }
+    .switch .txt small { color: var(--faint); font-size: 12.5px; font-weight: 500; }
+    .divider { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+    .sub-h { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); margin: 0 0 10px; }
+
+    .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; vertical-align: 1px; }
+    .pill.muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .pill.accent { background: var(--accent-soft); color: var(--accent-strong); }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .pill.bad { background: var(--danger-soft); color: var(--danger); }
+
+    /* Results */
+    .hero { padding: 18px 16px 16px; position: relative; overflow: hidden; }
+    .hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; background: var(--accent); }
+    .hero .lbl { color: var(--muted); font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .hero .big { font-size: clamp(34px, 11vw, 44px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-top: 6px; }
+    .hero .big small { font-size: 15px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+    .hero .split { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+    .hero .withins { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+    .hero .withins b { font-size: 17px; white-space: nowrap; }
+    .rates { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 14px; }
+    .rates span b { font-size: 15px; }
+    .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+    .kpi { padding: 12px 16px; min-width: 0; }
+    .kpi:nth-child(even) { border-left: 1px solid var(--border); }
+    .kpi:nth-child(n+3) { border-top: 1px solid var(--border); }
+    .kpi .lbl { font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .kpi .val { font-size: clamp(17px, 5vw, 21px); font-weight: 750; letter-spacing: -0.02em; line-height: 1.25; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi .sub { color: var(--faint); font-size: 12.5px; line-height: 1.35; }
+    .lines { list-style: none; margin: 0; padding: 0; font-size: 14.5px; }
+    .lines li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+    .lines li:first-child { border-top: 0; }
+    .lines li > span:first-child { min-width: 0; }
+    .lines li > span:last-child { font-weight: 650; white-space: nowrap; text-align: right; }
+    .lines li small { display: block; color: var(--faint); font-size: 12.5px; font-weight: 500; }
+    .lines li.total { border-top: 2px solid var(--border-strong); font-size: 16px; }
+    .lines li.total > span { font-weight: 800; }
+    .lines li.good > span:last-child { color: var(--ok); }
+    .meter { position: relative; height: 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); margin: 8px 0 4px; overflow: hidden; }
+    .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--ok); }
+    .meter i.warn { background: var(--warn); } .meter i.bad { background: var(--danger); }
+    .meter b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+    .check { padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+    .check:first-of-type { border-top: 0; }
+    .check .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .check .row b { font-size: 16px; white-space: nowrap; }
+    .note { font-size: 13px; color: var(--muted); }
+    .note p { margin: 0 0 8px; }
+    .fine { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); font-size: 13.5px; color: var(--text); }
+    .fine svg.i { color: var(--warn); margin-top: 1px; }
+    .ltv-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+    .tan-line { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; }
+    .tan-line b { font-size: 16px; }
+
+    /* Chart */
+    figure.chart { margin: 0; }
+    .chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+    .chart .grid line { stroke: var(--border); stroke-width: 1; }
+    .chart .ax text { fill: var(--faint); font-size: 11px; font-weight: 600; }
+    .chart .pay { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linejoin: round; }
+    .chart .pay.alt { stroke: var(--alt); stroke-width: 2; stroke-dasharray: 5 4; }
+    .chart .bal { fill: var(--area-soft); stroke: var(--area); stroke-width: 1.5; }
+    .chart .cursor { stroke: var(--text); stroke-width: 1; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { display: inline-block; width: 16px; height: 4px; border-radius: 2px; background: var(--line); }
+    .legend i.bal { height: 10px; background: var(--area-soft); border: 1.5px solid var(--area); }
+    .legend i.alt { background: repeating-linear-gradient(90deg, var(--alt) 0 5px, transparent 5px 8px); }
+    .readout { min-height: 40px; font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+    .readout b { color: var(--text); }
+    .path-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+    .path-grid label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .path-grid .field { min-height: 40px; padding: 0 8px; font-size: 15px; margin-top: 3px; }
+
+    /* Tables */
+    .tscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 12px; max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; }
+    table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.t th, table.t td { padding: 8px 10px; text-align: right; white-space: nowrap; border-top: 1px solid var(--border); }
+    table.t th:first-child, table.t td:first-child { text-align: left; }
+    table.t thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); border-top: 0; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    table.t tr.yr td { font-weight: 600; }
+    table.t tr.mo td { background: var(--surface-2); font-size: 13px; color: var(--muted); }
+    table.t tr.mo td:first-child { padding-left: 26px; }
+    table.t tr.has-extra td { color: var(--accent-strong); }
+    table.t .xbtn { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; padding: 6px 4px; margin: -6px -4px; min-height: 36px; border-radius: 8px; }
+    table.t .xbtn svg.i { width: 16px; height: 16px; transition: transform .15s; }
+    table.t .xbtn[aria-expanded="true"] svg.i { transform: rotate(90deg); }
+    table.t td small { color: var(--faint); font-weight: 500; }
+    .ctable { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .ctable th, .ctable td { padding: 9px 6px; text-align: right; border-top: 1px solid var(--border); white-space: nowrap; }
+    .ctable th:first-child, .ctable td:first-child { text-align: left; white-space: normal; }
+    .ctable thead th { border-top: 0; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; vertical-align: bottom; }
+    .ctable tr.best td { font-weight: 700; }
+    .ctable tr.best td:first-child { color: var(--ok); }
+    .ctable td small { display: block; font-weight: 500; color: var(--faint); font-size: 12px; }
+
+    /* Early repayment */
+    .two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+    .opt-card { padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    .opt-card.win { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
+    .opt-card h3 { margin: 0 0 4px; font-size: 15.5px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .opt-card .big { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 2px; }
+    .opt-card .big small { font-size: 13.5px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+    .from { color: var(--faint); font-size: 13px; text-decoration: line-through; }
+
+    /* Offers */
+    .offers { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+    .offer { padding: 14px; }
+    .offer-h { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .offer-h .field { font-weight: 700; }
+    .offer-h .icon-btn { width: 44px; height: 44px; box-shadow: none; }
+
+    /* Scenarios list */
+    .saved { list-style: none; margin: 10px 0 0; padding: 0; }
+    .saved li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+    .saved li .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved li .nm small { display: block; font-weight: 500; color: var(--faint); font-size: 12.5px; }
+
+    /* Info sheet */
+    .sources { font-size: 13.5px; padding-left: 18px; margin: 6px 0 0; }
+    .sources li + li { margin-top: 6px; }
+    .info h3 { font-size: 15px; margin: 18px 0 6px; }
+    .info h3:first-child { margin-top: 0; }
+    .info p, .info li { font-size: 14px; color: var(--muted); }
+    .info p { margin: 0 0 8px; }
+    .info ul { padding-left: 18px; margin: 0 0 8px; }
+    .info table { font-size: 13px; }
+    .about { color: var(--faint); font-size: 13px; text-align: center; margin-top: 22px; }
+
+    /* Dialogs */
+    dialog {
+      border: 0; padding: 0; color: var(--text); background: var(--surface); box-shadow: var(--shadow-lg);
+      width: 100%; max-width: 100%; max-height: 100%; height: 100%; margin: 0; border-radius: 0;
+    }
+    dialog::backdrop { background: rgba(10, 12, 8, 0.55); }
+    dialog[open] { display: flex; flex-direction: column; }
+    .dlg-head { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left)); border-bottom: 1px solid var(--border); flex: none; }
+    .dlg-head h2 { flex: 1; font-size: 17px; margin: 0; }
+    .dlg-body { padding: 16px max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+
+    /* Toast */
+    .toast {
+      position: fixed; z-index: 100; left: 50%; transform: translateX(-50%);
+      bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); width: max-content;
+      display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; min-height: 50px;
+      background: var(--text); color: var(--bg); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 14.5px;
+    }
+    .toast button { border: 0; background: transparent; color: #bef264; font-weight: 700; min-height: 40px; padding: 0 12px; border-radius: 8px; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast button { color: #3f6212; } }
+    :root[data-theme="dark"] .toast button { color: #3f6212; }
+
+    .term-row { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
+    .minibar {
+      position: fixed; z-index: 19; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+      background: var(--accent); color: var(--accent-ink); font-size: 14px; border: 0; width: 100%; text-align: left;
+    }
+    .minibar b { font-size: 17px; }
+    @media (max-width: 899px) {
+      .grid2.reorder > .stack { display: contents; }
+      .grid2.reorder > .stack > * { margin-top: 0; }
+      .grid2.reorder .first { order: -1; }
+    }
+    @media (min-width: 900px) { .minibar { display: none !important; } }
+    @media (max-width: 419px) { .brand img { display: none; } .brand p { display: none; } }
+    @media (min-width: 560px) { .hub-link { display: inline-flex; width: auto; padding: 0 13px 0 11px; gap: 7px; font-weight: 600; font-size: 14px; } .hub-link span { display: inline; } }
+    @media (min-width: 700px) {
+      .two, .offers { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .offers.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      dialog { height: auto; max-height: calc(100% - 48px); max-width: 720px; margin: auto; border-radius: 20px; }
+      .dlg-head { padding-top: 10px; }
+    }
+    @media (min-width: 900px) {
+      :root { --tabbar-h: 0px; }
+      .wrap { padding-top: 24px; padding-bottom: 60px; }
+      .tabbar { display: none; }
+      .top-tabs { display: flex; }
+      header.top { margin-bottom: 22px; }
+      .grid2 { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: start; }
+      .grid2 > .sticky { position: sticky; top: 16px; }
+      .toast { bottom: 24px; }
+      .kpi .val { font-size: 21px; }
+    }
+    @media (min-width: 900px) and (max-width: 1040px) { .brand p { display: none; } .hub-link span { display: none; } .hub-link { width: 44px; padding: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="m9.5 17 5-5"/><circle cx="9.7" cy="12.2" r=".6"/><circle cx="14.3" cy="16.8" r=".6"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 6-7"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M9 9v11"/></symbol>
+      <symbol id="i-repay" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v10M8 13l4 4 4-4"/></symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 20h16"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h7M8 21v-7h8v7"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.4v.1"/></symbol>
+      <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <img src="icons/favicon.svg" alt="" width="36" height="36">
+        <div><h1>Mortgage Simulator</h1><p>Crédito habitação in Portugal</p></div>
+      </div>
+      <nav class="top-tabs" aria-label="Sections">
+        <button type="button" data-tab="loan">Loan</button>
+        <button type="button" data-tab="rates">Rates</button>
+        <button type="button" data-tab="table">Table</button>
+        <button type="button" data-tab="repay">Repay early</button>
+        <button type="button" data-tab="compare">Compare</button>
+      </nav>
+      <a class="icon-btn hub-link" href="https://afonsobranco.github.io/" title="All tools" aria-label="All tools"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>All tools</span></a>
+      <button type="button" class="icon-btn" id="info-btn" aria-label="How it works and sources" title="How it works and sources"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg></button>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark mode"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+    </header>
+
+    <main>
+      <!-- LOAN -->
+      <section data-view="loan" aria-labelledby="loan-h">
+        <h2 class="sr-only" id="loan-h">Loan</h2>
+        <div class="grid2 reorder">
+          <div class="stack">
+            <div class="card card-pad">
+              <div class="card-h"><h2>Property and loan</h2></div>
+              <div class="fgroup">
+                <span class="label" id="purpose-l">The home is</span>
+                <div class="seg full tall" role="group" aria-labelledby="purpose-l" id="purpose-seg">
+                  <button type="button" data-v="hpp">Your home<small>HPP</small></button>
+                  <button type="button" data-v="secondary">Second home<small>Secundária</small></button>
+                  <button type="button" data-v="rental">To rent out<small>Arrendamento</small></button>
+                </div>
+              </div>
+              <div class="fgroup">
+                <label class="label" for="f-price">Property price</label>
+                <div class="unit-wrap"><input class="field" id="f-price" data-k="price" data-money inputmode="decimal" autocomplete="off"><span class="u">€</span></div>
+              </div>
+              <div class="fgroup">
+                <div class="seg full" role="group" aria-label="Enter the down payment or the loan amount" id="amode-seg">
+                  <button type="button" data-v="down">Down payment</button>
+                  <button type="button" data-v="loan">Loan amount</button>
+                </div>
+                <div class="unit-wrap" style="margin-top:8px" id="down-wrap"><input class="field" id="f-down" data-k="down" data-money inputmode="decimal" autocomplete="off" aria-label="Down payment"><span class="u">€</span></div>
+                <div class="unit-wrap" style="margin-top:8px" id="loanamt-wrap"><input class="field" id="f-loan" data-k="loanAmount" data-money inputmode="decimal" autocomplete="off" aria-label="Loan amount"><span class="u">€</span></div>
+                <div class="fhint" id="amount-derived"></div>
+              </div>
+              <div class="fgroup">
+                <label class="label" for="f-appraisal">Bank appraisal <span class="opt">optional · avaliação</span></label>
+                <div class="unit-wrap"><input class="field" id="f-appraisal" data-k="appraisal" data-money inputmode="decimal" autocomplete="off" placeholder="Same as price"><span class="u">€</span></div>
+              </div>
+              <div class="ltv-line" id="ltv-line" aria-live="polite"></div>
+              <div class="frow term-row">
+                <div class="fgroup">
+                  <label class="label" for="f-term">Term <span class="opt">prazo</span></label>
+                  <div class="unit-wrap wide"><input class="field" id="f-term" data-k="termYears" inputmode="decimal" autocomplete="off"><span class="u">years</span></div>
+                </div>
+                <div class="fgroup">
+                  <label class="label" for="f-start">First payment</label>
+                  <input class="field" type="month" id="f-start">
+                </div>
+              </div>
+              <div class="fgroup" id="young-group">
+                <label class="label" for="f-young">Young buyer exemption <span class="opt">IMT Jovem · 35 or under, first home</span></label>
+                <select class="field" id="f-young">
+                  <option value="0">No</option>
+                  <option value="1">Yes, every buyer is 35 or under</option>
+                  <option value="0.5">One of two buyers is 35 or under</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="card card-pad">
+              <div class="card-h"><h2>Interest rate <span class="pt">TAN</span></h2></div>
+              <div class="seg full" role="group" aria-label="Rate type" id="type-seg">
+                <button type="button" data-v="variable">Variable</button>
+                <button type="button" data-v="fixed">Fixed</button>
+                <button type="button" data-v="mixed">Mixed</button>
+              </div>
+              <div id="fixed-fields">
+                <div class="frow" style="margin-top:14px">
+                  <div class="fgroup">
+                    <label class="label" for="f-fixed">Fixed rate <span class="opt">TAN</span></label>
+                    <div class="unit-wrap"><input class="field" id="f-fixed" data-k="fixedRate" inputmode="decimal" autocomplete="off"><span class="u">%</span></div>
+                  </div>
+                  <div class="fgroup" id="fixed-years-g">
+                    <label class="label" for="f-fyears">Fixed for</label>
+                    <div class="unit-wrap wide"><input class="field" id="f-fyears" data-k="fixedYears" inputmode="decimal" autocomplete="off"><span class="u">years</span></div>
+                  </div>
+                </div>
+              </div>
+              <div id="var-fields">
+                <div class="fgroup" style="margin-top:14px">
+                  <span class="label" id="idx-l"><span id="idx-then">Index</span> <span class="opt">Euribor, reviewed at the same interval</span></span>
+                  <div class="seg full" role="group" aria-labelledby="idx-l" id="idx-seg">
+                    <button type="button" data-v="3">3 months</button>
+                    <button type="button" data-v="6">6 months</button>
+                    <button type="button" data-v="12">12 months</button>
+                  </div>
+                </div>
+                <div class="frow">
+                  <div class="fgroup">
+                    <label class="label" for="f-euribor">Euribor <span class="opt" id="eur-tenor">6M</span></label>
+                    <div class="unit-wrap"><input class="field" id="f-euribor" data-k="euribor" inputmode="decimal" autocomplete="off"><span class="u">%</span></div>
+                  </div>
+                  <div class="fgroup">
+                    <label class="label" for="f-spread">Spread</label>
+                    <div class="unit-wrap"><input class="field" id="f-spread" data-k="spread" inputmode="decimal" autocomplete="off"><span class="u">%</span></div>
+                  </div>
+                </div>
+                <div class="frow">
+                  <div class="fgroup">
+                    <label class="label" for="f-edate">Euribor value as of</label>
+                    <input class="field" type="date" id="f-edate">
+                  </div>
+                  <div class="fgroup" style="align-self:end">
+                    <a class="btn small ghost" href="https://www.emmi-benchmarks.eu/benchmarks/euribor/" target="_blank" rel="noopener" style="width:100%;min-height:46px">Official Euribor<svg class="i" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  </div>
+                </div>
+                <div class="fhint" id="edate-hint"></div>
+              </div>
+              <div class="tan-line" id="tan-line" aria-live="polite"></div>
+              <label class="switch" style="margin-top:8px">
+                <input type="checkbox" id="f-istamp">
+                <span class="txt">Stamp duty on interest, 4 %<small id="istamp-hint">Imposto do Selo, added to each payment</small></span>
+              </label>
+            </div>
+
+            <div class="card card-pad">
+              <div class="card-h"><h2>Insurance and fees</h2></div>
+              <div class="frow">
+                <div class="fgroup">
+                  <label class="label" for="f-inslife">Life insurance <span class="opt">per month</span></label>
+                  <div class="unit-wrap"><input class="field" id="f-inslife" data-k="insLife" data-money inputmode="decimal" autocomplete="off" placeholder="0"><span class="u">€</span></div>
+                </div>
+                <div class="fgroup">
+                  <label class="label" for="f-inshome">Home insurance <span class="opt">per month</span></label>
+                  <div class="unit-wrap"><input class="field" id="f-inshome" data-k="insHome" data-money inputmode="decimal" autocomplete="off" placeholder="0"><span class="u">€</span></div>
+                </div>
+              </div>
+              <div class="frow">
+                <div class="fgroup">
+                  <label class="label" for="f-dossier">Dossier fee <span class="opt">dossiê</span></label>
+                  <div class="unit-wrap"><input class="field" id="f-dossier" data-k="feeDossier" data-money inputmode="decimal" autocomplete="off" placeholder="0"><span class="u">€</span></div>
+                </div>
+                <div class="fgroup">
+                  <label class="label" for="f-valuation">Valuation fee <span class="opt">avaliação</span></label>
+                  <div class="unit-wrap"><input class="field" id="f-valuation" data-k="feeValuation" data-money inputmode="decimal" autocomplete="off" placeholder="0"><span class="u">€</span></div>
+                </div>
+              </div>
+              <div class="fgroup" style="margin-top:14px">
+                <label class="label" for="f-other">Other one-off costs <span class="opt">deed, registration, formalisation</span></label>
+                <div class="unit-wrap"><input class="field" id="f-other" data-k="feeOther" data-money inputmode="decimal" autocomplete="off" placeholder="0"><span class="u">€</span></div>
+              </div>
+              <p class="hint small" style="margin:8px 0 0">Enter fees as charged, taxes included.</p>
+            </div>
+          </div>
+
+          <div class="stack sticky">
+            <div class="card first" id="result-card">
+              <div class="hero" id="hero" aria-live="polite"></div>
+              <div class="kpis" id="kpis"></div>
+            </div>
+            <div class="card card-pad">
+              <div class="card-h"><h2>Upfront costs</h2><span class="aside">at signing</span></div>
+              <ul class="lines" id="upfront"></ul>
+            </div>
+            <div class="card card-pad">
+              <div class="card-h"><h2>Affordability</h2><span class="aside">Banco de Portugal limits</span></div>
+              <div class="frow">
+                <div class="fgroup">
+                  <label class="label" for="f-income">Net household income <span class="opt">per month</span></label>
+                  <div class="unit-wrap"><input class="field" id="f-income" data-k="income" data-money inputmode="decimal" autocomplete="off" placeholder="e.g. 2 800"><span class="u">€</span></div>
+                </div>
+                <div class="fgroup">
+                  <label class="label" for="f-age">Oldest borrower <span class="opt">age</span></label>
+                  <div class="unit-wrap wide"><input class="field" id="f-age" data-k="age" inputmode="numeric" autocomplete="off" placeholder="e.g. 34"><span class="u">years</span></div>
+                </div>
+              </div>
+              <div class="fgroup" style="margin-top:14px">
+                <label class="label" for="f-otherdebt">Other loan payments <span class="opt">car, personal, cards, per month</span></label>
+                <div class="unit-wrap"><input class="field" id="f-otherdebt" data-k="otherDebt" data-money inputmode="decimal" autocomplete="off" placeholder="0"><span class="u">€</span></div>
+              </div>
+              <div id="afford" style="margin-top:10px" aria-live="polite"></div>
+            </div>
+            <div class="card card-pad">
+              <div class="card-h"><h2>Saved scenarios</h2></div>
+              <div style="display:flex;gap:8px">
+                <input class="field" id="scn-name" placeholder="Name, e.g. Flat in Braga" aria-label="Scenario name" maxlength="60" autocomplete="off">
+                <button type="button" class="btn primary" id="scn-save"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg>Save</button>
+              </div>
+              <ul class="saved" id="scn-list"></ul>
+              <div class="btn-row grow" style="margin-top:12px">
+                <button type="button" class="btn small" id="json-export"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export JSON</button>
+                <button type="button" class="btn small" id="json-import"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Import JSON</button>
+                <input type="file" id="json-file" accept="application/json,.json" hidden>
+              </div>
+            </div>
+            <div class="fine" role="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><strong>A simulation, not a bank offer.</strong> Figures are estimates from the values you enter. Before signing, ask the bank for the <abbr title="Ficha de Informação Normalizada Europeia">FINE</abbr> (European Standardised Information Sheet), which has the binding TAN, TAEG and costs.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RATES -->
+      <section data-view="rates" aria-labelledby="rates-h" hidden>
+        <div class="grid2">
+          <div class="stack">
+            <div class="card card-pad">
+              <div class="card-h"><h2 id="rates-h">Euribor scenario</h2><span class="aside" id="rates-aside"></span></div>
+              <div id="scn-fixed-note" class="hint" hidden>A fixed-rate loan does not depend on Euribor: the payment stays the same for the whole term.</div>
+              <div id="scn-controls">
+                <div class="seg full" role="group" aria-label="Euribor path" id="scenario-seg">
+                  <button type="button" data-v="flat">Flat</button>
+                  <button type="button" data-v="up">+1 pp</button>
+                  <button type="button" data-v="down">−1 pp</button>
+                  <button type="button" data-v="custom">Custom</button>
+                </div>
+                <p class="hint small" style="margin:8px 0 0" id="scn-hint">Year 1 uses the Euribor you entered; the scenario applies from year 2, at each review.</p>
+                <div id="custom-box" hidden style="margin-top:14px">
+                  <p class="hint" style="margin:0 0 8px">Euribor for each contract year. Leave a year blank to keep the year before.</p>
+                  <div class="path-grid" id="path-grid"></div>
+                  <div class="btn-row" style="margin-top:10px"><button type="button" class="btn small ghost" id="path-clear">Clear all</button></div>
+                </div>
+              </div>
+            </div>
+            <div class="card card-pad">
+              <div class="card-h"><h2>Payment and balance over time</h2></div>
+              <figure class="chart" id="chart"></figure>
+            </div>
+          </div>
+          <div class="stack sticky">
+            <div class="card card-pad">
+              <div class="card-h"><h2>Scenarios side by side</h2></div>
+              <div style="overflow-x:auto"><table class="ctable" id="scn-table"></table></div>
+              <p class="hint small" style="margin:10px 0 0">Payments include stamp duty on interest when it applies, not insurance.</p>
+            </div>
+            <div class="card card-pad">
+              <div class="card-h"><h2>Stress test</h2><span class="pill muted">Banco de Portugal</span></div>
+              <div id="stress"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABLE -->
+      <section data-view="table" aria-labelledby="table-h" hidden>
+        <div class="card card-pad">
+          <div class="card-h">
+            <h2 id="table-h">Amortization table <span class="pt">plano de pagamentos</span></h2>
+            <button type="button" class="btn small" id="csv-btn"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>CSV</button>
+          </div>
+          <p class="hint" id="table-desc"></p>
+          <label class="switch" id="table-extra-sw" style="margin:-6px 0 6px"><input type="checkbox" id="table-extra"><span class="txt">Include the early repayment<small id="table-extra-hint"></small></span></label>
+          <div class="btn-row" style="margin-bottom:10px"><button type="button" class="btn small ghost" id="expand-all">Expand all years</button></div>
+          <div class="tscroll"><table class="t" id="amort"></table></div>
+        </div>
+      </section>
+
+      <!-- REPAY -->
+      <section data-view="repay" aria-labelledby="repay-h" hidden>
+        <div class="grid2">
+          <div class="stack">
+            <div class="card card-pad">
+              <div class="card-h"><h2 id="repay-h">Early repayment <span class="pt">amortização antecipada</span></h2></div>
+              <div class="seg full" role="group" aria-label="One-off or every year" id="er-kind">
+                <button type="button" data-v="once">Once</button>
+                <button type="button" data-v="yearly">Every year</button>
+              </div>
+              <div class="frow term-row" style="margin-top:14px">
+                <div class="fgroup">
+                  <label class="label" for="f-eramt">Amount</label>
+                  <div class="unit-wrap"><input class="field" id="f-eramt" data-money inputmode="decimal" autocomplete="off"><span class="u">€</span></div>
+                </div>
+                <div class="fgroup">
+                  <label class="label" for="f-erdate" id="erdate-l">Month</label>
+                  <input class="field" type="month" id="f-erdate">
+                </div>
+              </div>
+              <label class="switch" style="margin-top:6px">
+                <input type="checkbox" id="f-erwaive">
+                <span class="txt">No fee on variable rate from 2027<small>Approved in the 2027 budget (OE 2027), not yet published</small></span>
+              </label>
+              <div class="note" id="er-note" style="margin-top:6px"></div>
+            </div>
+          </div>
+          <div class="stack sticky">
+            <div class="two" id="er-out" aria-live="polite"></div>
+            <p class="hint small" style="margin:0">Uses the Euribor scenario from the Rates tab. Interest saved includes stamp duty on interest when it applies.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPARE -->
+      <section data-view="compare" aria-labelledby="cmp-h" hidden>
+        <div class="stack">
+          <div class="card card-pad">
+            <div class="card-h"><h2 id="cmp-h">Compare bank offers</h2></div>
+            <p class="hint" id="cmp-desc" style="margin:0"></p>
+          </div>
+          <div class="offers" id="offers"></div>
+          <div class="btn-row"><button type="button" class="btn" id="offer-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add a third offer</button></div>
+          <div class="card card-pad">
+            <div class="card-h"><h2>Total cost over the term</h2></div>
+            <p class="hint" id="cmp-win" aria-live="polite" style="color:var(--text)"></p>
+            <div style="overflow-x:auto"><table class="ctable" id="cmp-table"></table></div>
+            <p class="hint small" style="margin:10px 0 0">Total cost = payments, stamp duty on interest when it applies, insurance, the offer's fees and the loan stamp duty. Euribor flat at today's value.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <p class="about">A simulation, not a bank offer · Nothing leaves this device · Rules checked <span id="checked"></span> · <a href="https://github.com/afonsobranco/mortgage-simulator">Source</a></p>
+  </div>
+
+  <button type="button" class="minibar" id="minibar" hidden aria-label="Back to the monthly payment"></button>
+  <nav class="tabbar" aria-label="Sections">
+    <button type="button" data-tab="loan"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg>Loan</button>
+    <button type="button" data-tab="rates"><svg class="i" aria-hidden="true"><use href="#i-trend"/></svg>Rates</button>
+    <button type="button" data-tab="table"><svg class="i" aria-hidden="true"><use href="#i-table"/></svg>Table</button>
+    <button type="button" data-tab="repay"><svg class="i" aria-hidden="true"><use href="#i-repay"/></svg>Repay</button>
+    <button type="button" data-tab="compare"><svg class="i" aria-hidden="true"><use href="#i-scale"/></svg>Compare</button>
+  </nav>
+
+  <dialog id="info-dlg" aria-labelledby="info-h">
+    <div class="dlg-head">
+      <h2 id="info-h">How it works and sources</h2>
+      <button type="button" class="icon-btn" id="info-close" aria-label="Close" style="box-shadow:none"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body info" id="info-body"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-act" hidden>Undo</button></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
