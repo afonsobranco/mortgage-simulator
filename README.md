@@ -180,4 +180,6 @@ The files are:
 | `manifest.webmanifest` | PWA manifest |
 | `icons/` | app icons |
 
+Optional Google Drive sync (Tuna Sync, the chip in the header) keeps the saved scenarios in the app's hidden folder in your own Drive; the inputs on screen stay on the device.
+
 Storage uses `localStorage` keys prefixed `mortgage-simulator-` (`-state`, `-scenarios`, `-ui`, `-theme`), because the origin is shared with other tools.

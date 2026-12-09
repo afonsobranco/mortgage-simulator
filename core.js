@@ -410,3 +410,21 @@ export function normaliseState(x) {
   }
   return s;
 }
+
+/* ---------- Saved scenarios (manual JSON file and Drive sync share this) ---------- */
+/** Clean a list of saved scenarios from storage, a file or Drive. Skips junk, keeps order, drops repeated ids. */
+export function normaliseScenarios(list) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || !x.name || !x.state) continue;
+    const id = String(x.id || `s${out.length}-${String(x.name).length}`);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: String(x.name).slice(0, 60), saved: x.saved || new Date().toISOString(), state: normaliseState(x.state) });
+  }
+  return out;
+}
+/** What Drive holds: only the saved scenarios. The inputs on screen are working state and stay on the device. */
+export function syncObject(scenarios) {
+  return { app: 'mortgage-simulator', version: 1, scenarios: normaliseScenarios(scenarios) };
+}

@@ -11,10 +11,12 @@ const store = {
 const readJSON = k => { try { const s = store.get(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
 
 let S = C.normaliseState(readJSON(K.state));
-let scenarios = Array.isArray(readJSON(K.scenarios)) ? readJSON(K.scenarios).filter(x => x && x.state && x.name) : [];
+let scenarios = C.normaliseScenarios(readJSON(K.scenarios));
 let ui = Object.assign({ tab: 'loan', open: [], tableExtra: false }, readJSON(K.ui) || {});
 const saveState = () => store.set(K.state, JSON.stringify(S));
-const saveScenarios = () => store.set(K.scenarios, JSON.stringify(scenarios));
+const persistScenarios = () => store.set(K.scenarios, JSON.stringify(scenarios));
+/* Every normal save also tells Tuna Sync (Google Drive) that something changed. Pulls from Drive use persistScenarios(), so they never echo back. */
+const saveScenarios = () => { const ok = persistScenarios(); try { window.TunaSync?.changed('mortgage-simulator'); } catch (e) { /* sync is optional */ } return ok; };
 const saveUi = () => store.set(K.ui, JSON.stringify(ui));
 
 /* ---------- Helpers ---------- */
@@ -306,9 +308,7 @@ export function importJson(text) {
   if (!d || d.app !== 'mortgage-simulator') throw new Error('Not a Mortgage Simulator file');
   if (d.current) S = C.normaliseState(d.current);
   let added = 0;
-  for (const x of Array.isArray(d.scenarios) ? d.scenarios : []) {
-    if (!x || !x.name || !x.state) continue;
-    const item = { id: String(x.id || Date.now().toString(36) + added), name: String(x.name).slice(0, 60), saved: x.saved || new Date().toISOString(), state: C.normaliseState(x.state) };
+  for (const item of C.normaliseScenarios(d.scenarios)) {
     const i = scenarios.findIndex(s => s.id === item.id);
     if (i >= 0) scenarios[i] = item; else { scenarios.push(item); added++; }
   }
@@ -638,7 +638,7 @@ function renderInfo() {
     <h3>Sources <span class="pt">checked ${dayLabel(R.checked)}</span></h3>
     <ol class="sources">${R.sources.map(s => `<li><a href="${s.url}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join('')}</ol>
     <h3>Privacy and theme</h3>
-    <p>Everything stays in this browser (localStorage). Nothing is sent anywhere. Works offline once loaded.</p>
+    <p>Everything stays in this browser (localStorage), unless you turn on Google Drive sync (the chip in the header): then the saved scenarios are also kept in your own Drive, and nowhere else. Works offline once loaded.</p>
     <button type="button" class="btn small" id="theme-system">Follow the system theme</button>`;
   renderThemeUi();
 }
@@ -663,4 +663,24 @@ renderThemeUi();
 fillInputs();
 showTab(location.hash.slice(1) || ui.tab, false);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+/* ---------- Drive sync (Tuna Sync) ---------- */
+function registerSync() {
+  const ts = window.TunaSync;
+  if (!ts || !ts.register) return; // the shared script is missing (offline first visit, blocked): the app works as before
+  const replaceScenarios = (list) => {
+    scenarios = C.normaliseScenarios(list);
+    persistScenarios();
+    $('#toast').hidden = true; // an Undo on the old list would put back a scenario the new list doesn't have
+    renderScenarioList();
+  };
+  ts.register({
+    app: 'mortgage-simulator', title: 'Mortgage Simulator', schemaVersion: 1,
+    exportData: () => JSON.parse(JSON.stringify(C.syncObject(scenarios))),
+    importData: (d) => replaceScenarios(d && d.scenarios),
+    clearData: () => replaceScenarios([]),
+    isEmpty: (d) => !d || !Array.isArray(d.scenarios) || d.scenarios.length === 0,
+    summarize: (d) => { const n = Array.isArray(d.scenarios) ? d.scenarios.length : 0; return `${n} saved scenario${n === 1 ? '' : 's'}`; },
+  });
+}
+registerSync();
 window.__ms = { get S() { return S; }, exportJson, importJson, C };

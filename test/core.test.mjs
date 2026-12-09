@@ -302,4 +302,18 @@ test('JSON state round trip and junk handling', () => {
   assert.deepEqual(C.normaliseState(null), { ...C.defaultState(), start: junk.start });
 });
 
+test('Drive sync shape: scenarios export → import → export is identical, junk is dropped', () => {
+  const mk = (id, name, over) => ({ id, name, saved: '2026-12-01T10:00:00.000Z', state: C.normaliseState({ ...C.defaultState(), ...over }) });
+  const list = [mk('a1', 'Flat', { price: 250000 }), mk('b2', 'Fixed 3y', { type: 'fixed', fixedRate: 2.9, offers: [{ name: 'X', type: 'mixed' }] })];
+  const o = C.syncObject(list);
+  assert.deepEqual(Object.keys(o), ['app', 'version', 'scenarios']);
+  const back = C.normaliseScenarios(JSON.parse(JSON.stringify(o)).scenarios);
+  assert.deepEqual(back, list);
+  assert.deepEqual(C.syncObject(back), o, 'export → import → export is identical');
+  const junk = C.normaliseScenarios([null, { name: 'no state' }, { state: {} }, list[0], { ...list[0], name: 'dup id' }, 5]);
+  assert.deepEqual(junk, [list[0]]);
+  assert.deepEqual(C.normaliseScenarios(undefined), []);
+  assert.equal(C.normaliseScenarios([{ id: 7, name: 'n'.repeat(80), state: {} }])[0].name.length, 60);
+});
+
 console.log(`${passed} tests passed`);
