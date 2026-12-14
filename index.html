@@ -99,10 +99,8 @@
     }
     /* Phones: make room for the sync chip so the title isn't cut. */
     @media (max-width: 559px) { .brand img { display: none; } }
-    @media (max-width: 419px) { header.top { gap: 6px; } .brand h1 { font-size: 16px; } header.top .icon-btn, header.top .ts-chip { width: 42px; min-width: 42px; height: 42px; padding: 0; } }
-    @media (max-width: 389px) { .brand h1 { font-size: 15px; } }
-    @media (max-width: 369px) { .brand h1 { font-size: 14px; } }
-    @media (max-width: 349px) { .brand h1 { font-size: 13px; } }
+    /* Narrow phones: keep every header button at 44px and let the title wrap onto two lines instead of truncating. */
+    @media (max-width: 419px) { header.top { gap: 6px; } .brand h1 { font-size: 16px; line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; } header.top .icon-btn, header.top .ts-chip { width: 44px; min-width: 44px; height: 44px; padding: 0; } }
 
     .top-tabs { display: none; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
     .top-tabs button { border: 0; background: transparent; padding: 7px 13px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
@@ -170,9 +168,13 @@
     input[type="date"].field, input[type="month"].field { display: block; -webkit-appearance: none; appearance: none; line-height: 44px; }
     .label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
     .label .opt { font-weight: 500; color: var(--faint); }
-    .fgroup + .fgroup { margin-top: 14px; }
+    .fgroup + .fgroup { margin-top: 6px; }
     .frow { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
-    .frow + .frow, .frow + .fgroup, .fgroup + .frow { margin-top: 14px; }
+    .frow + .frow, .frow + .fgroup, .fgroup + .frow, .ltv-line + .frow { margin-top: 6px; }
+    .ltv-line + .frow { margin-top: 14px; }
+    /* Error line under a field: its height is always reserved so the form does not jump when it appears. */
+    .ferr { min-height: 20px; margin-top: 3px; font-size: 12.5px; line-height: 17px; font-weight: 600; color: var(--danger); }
+    .ferr:empty::before { content: "\200b"; }
     .frow > .fgroup + .fgroup { margin-top: 0; }
     .unit-wrap { position: relative; }
     .unit-wrap .field { padding-right: 46px; }
@@ -237,6 +239,8 @@
     .fine { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); font-size: 13.5px; color: var(--text); }
     .fine svg.i { color: var(--warn); margin-top: 1px; }
     .ltv-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+    .ltv-line > span:first-child { white-space: nowrap; }
+    .ltv-line > span:last-child { text-align: right; }
     .tan-line { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; }
     .tan-line b { font-size: 16px; }
 
@@ -258,7 +262,7 @@
     .readout b { color: var(--text); }
     .path-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
     .path-grid label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    .path-grid .field { min-height: 40px; padding: 0 8px; font-size: 15px; margin-top: 3px; }
+    .path-grid .field { min-height: 44px; padding: 0 8px; font-size: 16px; margin-top: 3px; }
 
     /* Tables */
     .tscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 12px; max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; }
@@ -329,11 +333,13 @@
     /* Toast */
     .toast {
       position: fixed; z-index: 100; left: 50%; transform: translateX(-50%);
-      bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); width: max-content;
-      display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; min-height: 50px;
+      /* above the tab bar and the payment bar, and above the safe area */
+      bottom: calc(var(--tabbar-h) + 64px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); width: max-content;
+      display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 16px; min-height: 50px;
       background: var(--text); color: var(--bg); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 14.5px;
     }
-    .toast button { border: 0; background: transparent; color: #bef264; font-weight: 700; min-height: 40px; padding: 0 12px; border-radius: 8px; }
+    .toast > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .toast button { flex: none; border: 0; background: transparent; color: #bef264; font-weight: 700; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 8px; }
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast button { color: #3f6212; } }
     :root[data-theme="dark"] .toast button { color: #3f6212; }
 
@@ -344,6 +350,56 @@
       background: var(--accent); color: var(--accent-ink); font-size: 14px; border: 0; width: 100%; text-align: left;
     }
     .minibar b { font-size: 17px; }
+    .minibar { min-height: 44px; cursor: pointer; }
+    /* Invalid input: the bar stays, dimmed, and says why there is no payment. */
+    .minibar.invalid { background: var(--surface); color: var(--danger); border-top: 2px solid var(--danger); }
+    .minibar.invalid b { color: var(--muted); font-size: 15px; }
+    .minibar.invalid span:first-child { font-weight: 700; }
+
+    /* Info tips: a small "i" with a 44px tap area; the explanation opens in one shared popover. */
+    .tip { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -13px -12px -13px -10px; padding: 0; border: 0; background: transparent; color: var(--muted); border-radius: 50%; vertical-align: middle; position: relative; z-index: 1; flex: none; }
+    .tip svg.i { width: 18px; height: 18px; }
+    .tip:hover, .tip[aria-expanded="true"] { color: var(--accent-strong); }
+    .tip-pop { position: fixed; z-index: 120; width: min(300px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); font-size: 14px; line-height: 1.45; font-weight: 500; text-transform: none; letter-spacing: 0; }
+    .tip-pop b { display: block; margin-bottom: 2px; }
+    .dim { opacity: .45; }
+    .hero.invalid .big { color: var(--faint); }
+    .hero.invalid .btn { margin-top: 10px; }
+    .kbd-hint { display: inline; }
+    @media (hover: none) { .kbd-hint { display: none; } }
+
+    /* Amortization table: a table from 800px up, stacked cards per year below. */
+    .ycards { display: block; }
+    .tscroll { display: none; }
+    @media (min-width: 800px) { .ycards { display: none; } .tscroll { display: block; } }
+    .ycard { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+    .ycard + .ycard { margin-top: 10px; }
+    .ycard-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; background: var(--surface-2); text-align: left; font-weight: 700; font-size: 15px; border-radius: 0; }
+    .ycard-h svg.i { width: 16px; height: 16px; transition: transform .15s; }
+    .ycard-h[aria-expanded="true"] svg.i { transform: rotate(90deg); }
+    .ycard-h .when { margin-left: auto; font-weight: 500; font-size: 13px; color: var(--muted); text-align: right; }
+    .ycard dl, .mcard dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 12px; }
+    .ycard dl > div, .mcard dl > div { min-width: 0; }
+    .ycard dt, .mcard dt { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .ycard dd, .mcard dd { margin: 1px 0 0; font-size: 15px; font-weight: 650; white-space: nowrap; }
+    .ycard.has-extra dd.ex { color: var(--accent-strong); }
+    .mlist { border-top: 1px solid var(--border); background: var(--surface-2); padding: 4px 8px 8px; }
+    .mcard { padding: 4px 4px 0; }
+    .mcard + .mcard { border-top: 1px solid var(--border); }
+    .mcard h4 { margin: 8px 4px 0; font-size: 13.5px; display: flex; justify-content: space-between; gap: 8px; }
+    .mcard h4 span { color: var(--muted); font-weight: 500; }
+    .mcard dd { font-size: 14px; font-weight: 600; }
+    .mcard dl { padding: 8px 4px 10px; }
+    .about a, .sources a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
+    .about.links { margin-top: 0; }
+    .sources a { padding: 0; }
+    .path-err { margin-top: 6px; }
+
+    /* Touch screens: 44px targets and 16px fields (iOS zooms in on anything smaller). */
+    @media (pointer: coarse) {
+      .btn.small, .seg button, .path-grid .field, .xbtn { min-height: 44px; }
+      input, select, textarea, .field, .path-grid .field { font-size: 16px; }
+    }
     @media (max-width: 899px) {
       .grid2.reorder > .stack { display: contents; }
       .grid2.reorder > .stack > * { margin-top: 0; }
@@ -425,7 +481,7 @@
             <div class="card card-pad">
               <div class="card-h"><h2>Property and loan</h2></div>
               <div class="fgroup">
-                <span class="label" id="purpose-l">The home is</span>
+                <span class="label" id="purpose-l">The home is <span data-tip-slot="hpp"></span></span>
                 <div class="seg full tall" role="group" aria-labelledby="purpose-l" id="purpose-seg">
                   <button type="button" data-v="hpp">Your home<small>HPP</small></button>
                   <button type="button" data-v="secondary">Second home<small>Secundária</small></button>
@@ -441,8 +497,8 @@
                   <button type="button" data-v="down">Down payment</button>
                   <button type="button" data-v="loan">Loan amount</button>
                 </div>
-                <div class="unit-wrap" style="margin-top:8px" id="down-wrap"><input class="field" id="f-down" data-k="down" data-money inputmode="decimal" autocomplete="off" aria-label="Down payment"><span class="u">€</span></div>
-                <div class="unit-wrap" style="margin-top:8px" id="loanamt-wrap"><input class="field" id="f-loan" data-k="loanAmount" data-money inputmode="decimal" autocomplete="off" aria-label="Loan amount"><span class="u">€</span></div>
+                <div style="margin-top:8px" id="down-wrap"><div class="unit-wrap"><input class="field" id="f-down" data-k="down" data-money inputmode="decimal" autocomplete="off" aria-label="Down payment"><span class="u">€</span></div></div>
+                <div style="margin-top:8px" id="loanamt-wrap"><div class="unit-wrap"><input class="field" id="f-loan" data-k="loanAmount" data-money inputmode="decimal" autocomplete="off" aria-label="Loan amount"><span class="u">€</span></div></div>
                 <div class="fhint" id="amount-derived"></div>
               </div>
               <div class="fgroup">
@@ -471,7 +527,7 @@
             </div>
 
             <div class="card card-pad">
-              <div class="card-h"><h2>Interest rate <span class="pt">TAN</span></h2></div>
+              <div class="card-h"><h2>Interest rate <span class="pt">TAN</span><span data-tip-slot="tan"></span></h2></div>
               <div class="seg full" role="group" aria-label="Rate type" id="type-seg">
                 <button type="button" data-v="variable">Variable</button>
                 <button type="button" data-v="fixed">Fixed</button>
@@ -591,12 +647,13 @@
               </div>
               <ul class="saved" id="scn-list"></ul>
               <div class="btn-row grow" style="margin-top:12px">
+                <button type="button" class="btn small" id="json-share" hidden><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Share JSON</button>
                 <button type="button" class="btn small" id="json-export"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export JSON</button>
                 <button type="button" class="btn small" id="json-import"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Import JSON</button>
                 <input type="file" id="json-file" accept="application/json,.json" hidden>
               </div>
             </div>
-            <div class="fine" role="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><strong>A simulation, not a bank offer.</strong> Figures are estimates from the values you enter. Before signing, ask the bank for the <abbr title="Ficha de Informação Normalizada Europeia">FINE</abbr> (European Standardised Information Sheet), which has the binding TAN, TAEG and costs.</span></div>
+            <div class="fine" role="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><strong>A simulation, not a bank offer.</strong> Figures are estimates from the values you enter. Before signing, ask the bank for the FINE<span data-tip-slot="fine"></span> (European Standardised Information Sheet), which has the binding TAN, TAEG and costs.</span></div>
           </div>
         </div>
       </section>
@@ -619,6 +676,7 @@
                 <div id="custom-box" hidden style="margin-top:14px">
                   <p class="hint" style="margin:0 0 8px">Euribor for each contract year. Leave a year blank to keep the year before.</p>
                   <div class="path-grid" id="path-grid"></div>
+                  <div class="ferr path-err" id="path-err" aria-live="polite"></div>
                   <div class="btn-row" style="margin-top:10px"><button type="button" class="btn small ghost" id="path-clear">Clear all</button></div>
                 </div>
               </div>
@@ -647,11 +705,12 @@
         <div class="card card-pad">
           <div class="card-h">
             <h2 id="table-h">Amortization table <span class="pt">plano de pagamentos</span></h2>
-            <button type="button" class="btn small" id="csv-btn"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>CSV</button>
+            <div class="btn-row"><button type="button" class="btn small" id="csv-share" hidden><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Share</button><button type="button" class="btn small" id="csv-btn"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>CSV</button></div>
           </div>
           <p class="hint" id="table-desc"></p>
           <label class="switch" id="table-extra-sw" style="margin:-6px 0 6px"><input type="checkbox" id="table-extra"><span class="txt">Include the early repayment<small id="table-extra-hint"></small></span></label>
-          <div class="btn-row" style="margin-bottom:10px"><button type="button" class="btn small ghost" id="expand-all">Expand all years</button></div>
+          <div class="btn-row" style="margin-bottom:10px"><button type="button" class="btn small" id="expand-all" aria-expanded="false"></button></div>
+          <div class="ycards" id="ycards"></div>
           <div class="tscroll"><table class="t" id="amort"></table></div>
         </div>
       </section>
@@ -709,7 +768,8 @@
       </section>
     </main>
 
-    <p class="about">A simulation, not a bank offer · Nothing leaves this device unless you turn on Drive sync · Rules checked <span id="checked"></span> · <a href="https://github.com/afonsobranco/mortgage-simulator">Source</a></p>
+    <p class="about">A simulation, not a bank offer · Nothing leaves this device unless you turn on Drive sync · Rules checked <span id="checked"></span></p>
+    <p class="about links"><a href="https://github.com/afonsobranco/mortgage-simulator">Source on GitHub</a></p>
   </div>
 
   <button type="button" class="minibar" id="minibar" hidden aria-label="Back to the monthly payment"></button>
@@ -729,6 +789,7 @@
     <div class="dlg-body info" id="info-body"></div>
   </dialog>
 
+  <div class="tip-pop" id="tip-pop" role="status" hidden></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-act" hidden>Undo</button></div>
 
   <script src="/sync/v1/tuna-sync.js" data-app="mortgage-simulator" defer></script>

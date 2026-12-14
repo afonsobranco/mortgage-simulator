@@ -327,7 +327,7 @@ export function compareOffers(s, offers, R = RULES) {
   const sl = stampLoan(a.amount, termMonths, R);
   const res = offers.map(o => {
     const loan = loanFromState(s, { type: o.type, spread: o.spread, fixedRate: o.fixedRate, fixedYears: o.fixedYears, insurance: o.insurance || 0 });
-    if (!(loan.amount > 0) || !(termMonths > 0) || !validRates(loan)) return { ...o, ok: false };
+    if (!(loan.amount > 0) || !(termMonths > 0) || !validRates(loan) || Object.keys(validateOffer(o, s.termYears)).length) return { ...o, ok: false };
     const rows = schedule(loan, {}, R);
     const up = round2((o.fees || 0) + sl);
     const t = totals(rows, up);
@@ -344,6 +344,119 @@ export function validRates(loan) {
   if (loan.type === 'fixed') return fin(loan.fixedRate) && loan.fixedRate >= 0;
   if (loan.type === 'mixed' && !(fin(loan.fixedRate) && loan.fixedRate >= 0 && loan.fixedYears > 0)) return false;
   return fin(loan.euribor) && fin(loan.spread);
+}
+
+/* ---------- Validation ---------- */
+/** Ranges the inputs accept. Anything outside is an error shown under the field, never clamped. */
+export const LIMITS = {
+  price: [0, 50e6], term: [1, 50], fixedRate: [0, 25], euribor: [-2, 15], spread: [0, 15],
+  insurance: [0, 10000], fee: [0, 10e6], income: [0, 1e6], debt: [0, 1e6], age: [18, 100],
+};
+const AMT_FIELDS = ['price', 'down', 'loanAmount', 'appraisal'];
+/** Fields that only feed the affordability card: an error there does not block the payment. */
+export const AFFORD_FIELDS = ['income', 'age', 'otherDebt'];
+const isBlank = v => v === null || v === undefined || v === '';
+/** One number check. opts: required, gt (must be above), min, max, int, blank (message when required and empty), fmtV (formatter for messages). */
+function numCheck(v, o = {}) {
+  const f = o.fmtV || (x => fmt(x, 0, 2));
+  if (isBlank(v)) return o.required ? (o.blank || 'Enter a value.') : '';
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 'Enter a number.';
+  if (o.gt !== undefined && !(v > o.gt)) return o.gtMsg || `Must be above ${f(o.gt)}.`;
+  if (o.min !== undefined && v < o.min) return o.min === 0 ? 'Can’t be negative.' : `Must be at least ${f(o.min)}.`;
+  if (o.max !== undefined && v > o.max) return `Can’t be more than ${f(o.max)}.`;
+  if (o.int && !Number.isInteger(v)) return 'Use a whole number.';
+  return '';
+}
+const eurV = x => fmt(x, 0, 2) + NBSP + '€';
+const pctV = x => fmt(x, 0, 2) + NBSP + '%';
+/** Check every input of the loan. Returns { [stateKey]: message } with only the fields that are wrong (empty object = all fine).
+    Only fields that are in use are checked (the down payment or the loan amount, the fixed rate for fixed and mixed...). */
+export function validateState(s) {
+  const e = {}, put = (k, m) => { if (m) e[k] = m; };
+  const L = LIMITS;
+  put('price', numCheck(s.price, { required: true, blank: 'Enter the property price.', gt: 0, gtMsg: 'The price must be above 0 €.', max: L.price[1], fmtV: eurV }));
+  const priceOk = !e.price && s.price > 0;
+  if (s.amountMode === 'loan') {
+    put('loanAmount', numCheck(s.loanAmount, { required: true, blank: 'Enter the loan amount.', gt: 0, gtMsg: 'The loan must be above 0 €.', fmtV: eurV }));
+    if (!e.loanAmount && priceOk && s.loanAmount > s.price) e.loanAmount = `Can’t be more than the price (${eurV(s.price)}).`;
+  } else {
+    put('down', numCheck(s.down, { required: true, blank: 'Enter the down payment, or 0.', min: 0, fmtV: eurV }));
+    if (!e.down && priceOk) {
+      if (s.down > s.price) e.down = `Can’t be more than the price (${eurV(s.price)}).`;
+      else if (s.down === s.price) e.down = 'Must be below the price: nothing is left to borrow.';
+    }
+  }
+  put('appraisal', numCheck(s.appraisal, { gt: 0, gtMsg: 'Must be above 0 €, or leave empty.', max: L.price[1], fmtV: eurV }));
+  put('termYears', numCheck(s.termYears, { required: true, blank: 'Enter the term, 1 to 50 years.', min: L.term[0], max: L.term[1], fmtV: x => `${fmt(x, 0, 2)} years` }));
+  if (e.termYears && !isBlank(s.termYears) && Number.isFinite(s.termYears)) e.termYears = 'Enter 1 to 50 years.';
+  const termOk = !e.termYears && s.termYears >= 1;
+  if (!parseYm(s.start)) e.start = 'Pick the month of the first payment.';
+  if (s.type !== 'variable') {
+    put('fixedRate', numCheck(s.fixedRate, { required: true, blank: 'Enter the fixed rate.', min: L.fixedRate[0], max: L.fixedRate[1], fmtV: pctV }));
+  }
+  if (s.type === 'mixed') {
+    put('fixedYears', numCheck(s.fixedYears, { required: true, blank: 'Enter the fixed years.', gt: 0, gtMsg: 'Must be above 0 years.' }));
+    if (!e.fixedYears && termOk && s.fixedYears >= s.termYears) e.fixedYears = `Must be shorter than the term (${fmt(s.termYears, 0, 2)} years).`;
+  }
+  if (s.type !== 'fixed') {
+    put('euribor', numCheck(s.euribor, { required: true, blank: 'Enter the Euribor.', min: L.euribor[0], max: L.euribor[1], fmtV: pctV }));
+    if (e.euribor && !isBlank(s.euribor) && Number.isFinite(s.euribor)) e.euribor = `Enter ${fmt(L.euribor[0], 0, 0)} to ${L.euribor[1]} %.`;
+    put('spread', numCheck(s.spread, { required: true, blank: 'Enter the spread.', min: L.spread[0], max: L.spread[1], fmtV: pctV }));
+  }
+  for (const k of ['insLife', 'insHome']) put(k, numCheck(s[k], { min: 0, max: L.insurance[1], fmtV: x => `${eurV(x)} a month` }));
+  for (const k of ['feeDossier', 'feeValuation', 'feeOther']) put(k, numCheck(s[k], { min: 0, max: L.fee[1], fmtV: eurV }));
+  put('income', numCheck(s.income, { gt: 0, gtMsg: 'Must be above 0 €, or leave empty.', max: L.income[1], fmtV: eurV }));
+  put('otherDebt', numCheck(s.otherDebt, { min: 0, max: L.debt[1], fmtV: eurV }));
+  put('age', numCheck(s.age, { int: true, min: L.age[0], max: L.age[1] }));
+  if (e.age && !isBlank(s.age) && Number.isFinite(s.age) && Number.isInteger(s.age)) e.age = `Enter an age from ${L.age[0]} to ${L.age[1]}.`;
+  return e;
+}
+/** True when some field that feeds the payment is wrong (the affordability fields do not count). */
+export const blockingErrors = e => Object.keys(e).filter(k => !AFFORD_FIELDS.includes(k));
+/** The first field in the order the form shows them, for "go to the first error". */
+export const FIELD_ORDER = ['price', 'down', 'loanAmount', 'appraisal', 'termYears', 'start', 'fixedRate', 'fixedYears', 'euribor', 'spread', 'insLife', 'insHome', 'feeDossier', 'feeValuation', 'feeOther', 'income', 'age', 'otherDebt'];
+export const hasAmountError = e => AMT_FIELDS.some(k => e[k]);
+
+/** Early repayment: amount and month. loanAmount and the contract's first and last payment bound them. */
+export function validateEarly(er, loanAmount, start, termMonths) {
+  const e = {};
+  const a = er.amount;
+  if (typeof a === 'number' && !Number.isFinite(a)) e.amount = 'Enter a number.';
+  else if (isBlank(a) || !(a > 0)) e.amount = 'Enter an amount above 0 €.';
+  else if (loanAmount > 0 && a > loanAmount + 0.005) e.amount = `Can’t be more than the loan (${eurV(loanAmount)}).`;
+  const m0 = monthsBetween(start, er.date);
+  if (!parseYm(er.date)) e.date = 'Pick a month.';
+  else if (m0 < 0) e.date = `Can’t be before the first payment (${ymLabel(start)}).`;
+  else if (termMonths > 0 && m0 >= termMonths) e.date = `Can’t be after the last payment (${ymLabel(addMonths(start, termMonths - 1))}).`;
+  return e;
+}
+
+/** A bank offer on the Compare tab. Blank fees and insurance count as 0; a blank rate is an error. */
+export function validateOffer(o, termYears) {
+  const e = {}, L = LIMITS;
+  const put = (k, m) => { if (m) e[k] = m; };
+  if (o.type !== 'fixed') put('spread', numCheck(o.spread, { required: true, blank: 'Enter the spread.', min: L.spread[0], max: L.spread[1], fmtV: pctV }));
+  if (o.type !== 'variable') put('fixedRate', numCheck(o.fixedRate, { required: true, blank: 'Enter the rate.', min: L.fixedRate[0], max: L.fixedRate[1], fmtV: pctV }));
+  if (o.type === 'mixed') {
+    put('fixedYears', numCheck(o.fixedYears, { required: true, blank: 'Enter the years.', gt: 0, gtMsg: 'Must be above 0.' }));
+    if (!e.fixedYears && termYears > 0 && o.fixedYears >= termYears) e.fixedYears = `Must be under the term (${fmt(termYears, 0, 2)} years).`;
+  }
+  put('fees', numCheck(o.fees, { min: 0, max: L.fee[1], fmtV: eurV }));
+  put('insurance', numCheck(o.insurance, { min: 0, max: L.insurance[1], fmtV: x => `${eurV(x)} a month` }));
+  return e;
+}
+
+/** The custom Euribor path on the Rates tab: [{ year, msg }] for each contract year (2 and up) whose value is wrong. */
+export function validatePath(custom, years) {
+  const out = [];
+  for (let i = 0; i < Math.max(0, years - 1); i++) {
+    const v = custom[i];
+    if (isBlank(v)) continue;
+    const [lo, hi] = LIMITS.euribor;
+    if (typeof v !== 'number' || !Number.isFinite(v)) out.push({ year: i + 2, msg: 'Enter a number.' });
+    else if (v < lo || v > hi) out.push({ year: i + 2, msg: `Enter ${fmt(lo, 0, 0)} to ${hi} %.` });
+  }
+  return out;
 }
 
 /* ---------- Export ---------- */

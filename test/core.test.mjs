@@ -316,4 +316,95 @@ test('Drive sync shape: scenarios export → import → export is identical, jun
   assert.equal(C.normaliseScenarios([{ id: 7, name: 'n'.repeat(80), state: {} }])[0].name.length, 60);
 });
 
+/* --- Validation (inline errors under each field) --- */
+const V = o => C.validateState({ ...C.defaultState(), ...o });
+test('the default state has no errors', () => {
+  assert.deepEqual(C.validateState(C.defaultState()), {});
+});
+test('a down payment above the price is an error on the down payment, not a result', () => {
+  const e = V({ price: 200000, down: 250000 });
+  assert.match(e.down, /more than the price/);
+  assert.deepEqual(Object.keys(e), ['down']);
+  assert.ok(C.blockingErrors(e).includes('down'));
+  assert.ok(C.hasAmountError(e));
+  assert.match(V({ price: 200000, down: 200000 }).down, /nothing is left to borrow/);
+  assert.equal(V({ price: 200000, down: 0 }).down, undefined, 'no down payment is allowed');
+});
+test('loan amount mode: above the price or 0 is an error', () => {
+  assert.match(V({ amountMode: 'loan', price: 200000, loanAmount: 300000 }).loanAmount, /more than the price/);
+  assert.match(V({ amountMode: 'loan', price: 200000, loanAmount: 0 }).loanAmount, /above 0/);
+  assert.deepEqual(V({ amountMode: 'loan', price: 200000, loanAmount: 150000 }), {});
+  assert.equal(V({ amountMode: 'loan', price: 200000, loanAmount: 150000, down: 'junk' }).down, undefined, 'the unused field is not checked');
+});
+test('all errors come back at once, keyed by field', () => {
+  const e = V({ price: null, termYears: 80, euribor: NaN, spread: -1, insLife: -5, age: 12, income: 0 });
+  assert.deepEqual(Object.keys(e).sort(), ['age', 'euribor', 'income', 'insLife', 'price', 'spread', 'termYears']);
+  assert.equal(e.price, 'Enter the property price.');
+  assert.equal(e.euribor, 'Enter a number.');
+  assert.match(e.termYears, /1 to 50/);
+  assert.deepEqual(C.blockingErrors(e).sort(), ['euribor', 'insLife', 'price', 'spread', 'termYears']);
+});
+test('text that is not a number, zero and out-of-range values are rejected, never clamped', () => {
+  assert.match(V({ price: NaN }).price, /number/);
+  assert.match(V({ price: 0 }).price, /above 0/);
+  assert.match(V({ price: -5 }).price, /above 0/);
+  assert.match(V({ termYears: 0 }).termYears, /1 to 50/);
+  assert.match(V({ termYears: 51 }).termYears, /1 to 50/);
+  assert.equal(V({ termYears: 50 }).termYears, undefined);
+  assert.match(V({ euribor: 40 }).euribor, /−2 to 15/);
+  assert.equal(V({ euribor: -0.5 }).euribor, undefined, 'a negative Euribor is real');
+  assert.match(V({ spread: 30 }).spread, /more than/);
+  assert.match(V({ appraisal: 0 }).appraisal, /above 0/);
+  assert.equal(V({ appraisal: null }).appraisal, undefined, 'optional');
+  assert.match(V({ age: 34.5 }).age, /whole/);
+  assert.match(V({ age: 150 }).age, /18 to 100/);
+  assert.match(V({ start: '' }).start, /first payment/);
+});
+test('rate fields depend on the rate type', () => {
+  assert.equal(V({ type: 'fixed', euribor: NaN, spread: NaN }).euribor, undefined);
+  assert.match(V({ type: 'fixed', fixedRate: null }).fixedRate, /fixed rate/);
+  assert.equal(V({ type: 'variable', fixedRate: NaN }).fixedRate, undefined);
+  assert.match(V({ type: 'mixed', fixedYears: 40, termYears: 35 }).fixedYears, /shorter than the term/);
+  assert.match(V({ type: 'mixed', fixedYears: 0 }).fixedYears, /above 0/);
+  assert.deepEqual(V({ type: 'mixed', fixedYears: 5 }), {});
+});
+test('optional money fields: blank is fine, negative and junk are not', () => {
+  assert.deepEqual(V({ insLife: null, insHome: null, feeDossier: null, feeValuation: null, feeOther: null, income: null, otherDebt: null, age: null }), {});
+  assert.match(V({ feeDossier: -1 }).feeDossier, /negative/);
+  assert.match(V({ otherDebt: NaN }).otherDebt, /number/);
+  assert.match(V({ insHome: 99999 }).insHome, /more than/);
+});
+test('affordability errors do not block the payment', () => {
+  assert.deepEqual(C.blockingErrors(V({ income: -5, age: 3, otherDebt: -1 })), []);
+});
+test('early repayment: amount and month', () => {
+  const ok = { amount: 10000, date: '2028-01' };
+  assert.deepEqual(C.validateEarly(ok, 270000, '2027-01', 420), {});
+  assert.match(C.validateEarly({ ...ok, amount: 0 }, 270000, '2027-01', 420).amount, /above 0/);
+  assert.match(C.validateEarly({ ...ok, amount: null }, 270000, '2027-01', 420).amount, /above 0/);
+  assert.match(C.validateEarly({ ...ok, amount: NaN }, 270000, '2027-01', 420).amount, /number/);
+  assert.match(C.validateEarly({ ...ok, amount: 300000 }, 270000, '2027-01', 420).amount, /more than the loan/);
+  assert.match(C.validateEarly({ ...ok, date: '2026-06' }, 270000, '2027-01', 420).date, /before the first payment/);
+  assert.match(C.validateEarly({ ...ok, date: '2099-01' }, 270000, '2027-01', 420).date, /after the last payment/);
+  assert.match(C.validateEarly({ ...ok, date: '' }, 270000, '2027-01', 420).date, /Pick a month/);
+});
+test('offers: rates are required, fees and insurance default to 0', () => {
+  const o = { name: 'A', type: 'variable', spread: 1, fixedRate: 3, fixedYears: 3, fees: 500, insurance: 40 };
+  assert.deepEqual(C.validateOffer(o, 35), {});
+  assert.match(C.validateOffer({ ...o, spread: null }, 35).spread, /spread/);
+  assert.match(C.validateOffer({ ...o, type: 'fixed', fixedRate: NaN }, 35).fixedRate, /number/);
+  assert.match(C.validateOffer({ ...o, type: 'mixed', fixedYears: 40 }, 35).fixedYears, /under the term/);
+  assert.match(C.validateOffer({ ...o, fees: -1 }, 35).fees, /negative/);
+  assert.deepEqual(C.validateOffer({ ...o, type: 'fixed', spread: NaN }, 35), {}, 'the spread is not used for a fixed offer');
+  const s = C.defaultState();
+  const res = C.compareOffers(s, [o, { ...o, name: 'B', fees: -50 }]);
+  assert.equal(res[0].ok, true);
+  assert.equal(res[1].ok, false, 'an offer with a wrong field is not ranked');
+});
+test('custom Euribor path: only wrong years are reported', () => {
+  assert.deepEqual(C.validatePath([null, 2.5, undefined, 3], 6), []);
+  assert.deepEqual(C.validatePath([2.5, NaN, 99], 5), [{ year: 3, msg: 'Enter a number.' }, { year: 4, msg: 'Enter −2 to 15 %.' }]);
+  assert.deepEqual(C.validatePath([NaN, NaN], 2), [{ year: 2, msg: 'Enter a number.' }], 'years beyond the term are ignored');
+});
+
 console.log(`${passed} tests passed`);
